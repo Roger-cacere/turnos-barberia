@@ -1,32 +1,92 @@
-# React + TypeScript + Vite
+# Barbería Distrito
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Aplicación web para reservar turnos en una barbería ficticia. Los clientes pueden elegir un barbero, consultar sus horarios en un calendario y reservar o cancelar un turno. Los barberos pueden configurar su disponibilidad para fechas concretas y consultar su propia agenda.
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Registro e inicio de sesión de clientes.
+- Calendario de reservas para el mes actual y el siguiente.
+- Turnos de 30 minutos con disponibilidad por barbero y fecha.
+- Confirmación y cancelación desde **Mis turnos**.
+- Agenda privada y editor de franjas de atención para cada barbero.
+- Prevención de reservas duplicadas mediante un índice único parcial en PostgreSQL.
 
-## React Compiler
+## Tecnologías
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Parte | Tecnologías |
+|---|---|
+| Interfaz | React, TypeScript y Vite |
+| API | Python, FastAPI y Psycopg |
+| Base de datos | PostgreSQL |
+| Autenticación | JWT y contraseñas con hash Argon2 |
 
-## Expanding the Oxlint configuration
+## Ejecutar en local
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+### 1. Preparar PostgreSQL
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Creá una base llamada `turnos_barberia`. Desde Query Tool de pgAdmin, ejecutá estos archivos en orden sobre esa base:
+
+1. `backend/schema.sql`
+2. `backend/002_clientes.sql`
+3. `backend/003_reserva_cliente.sql`
+4. `backend/004_cuentas_barberos.sql`
+5. `backend/005_horarios_atencion.sql`
+6. `backend/006_horarios_por_fecha.sql`
+
+### 2. Iniciar la API
+
+Desde la raíz del proyecto, en PowerShell:
+
+```powershell
+cd backend
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+$clave = Read-Host "Contraseña de PostgreSQL" -AsSecureString
+$env:PGPASSWORD = [System.Net.NetworkCredential]::new('', $clave).Password
+$env:JWT_SECRET = (& .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))")
+
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+La API queda disponible en [localhost:8000](http://127.0.0.1:8000) y su documentación interactiva en [/docs](http://127.0.0.1:8000/docs). La conexión local usa `localhost`, el puerto `5432` y el usuario `postgres` por defecto. Podés ajustar esos valores con `PGHOST`, `PGPORT` y `PGUSER`.
+
+### 3. Iniciar la interfaz
+
+En otra terminal, desde la raíz del proyecto:
+
+```bash
+npm ci
+npm run dev
+```
+
+Abrí la URL que muestra Vite. El proxy local reenvía las solicitudes de `/api` a FastAPI.
+
+## Barberos y cuentas de acceso
+
+La base se inicializa con estos tres perfiles:
+
+| ID | Barbero |
+|---|---|
+| `1` | Nico |
+| `2` | Mati |
+| `3` | Leo |
+
+Los visitantes pueden registrarse como clientes desde **Mi cuenta**. El acceso de barberos requiere una cuenta asignada a uno de los perfiles de la tabla.
+
+Para crearla, frená Uvicorn con `Ctrl + C` y ejecutá, desde `backend` y en la misma terminal donde configuraste PostgreSQL:
+
+```powershell
+.\.venv\Scripts\python.exe crear_cuenta_barbero.py
+```
+
+Ingresá el ID, el correo y la contraseña del barbero. Volvé a iniciar Uvicorn y entrá desde **Acceso barberos**. Para que un cliente encuentre turnos disponibles, habilitá al menos una fecha futura desde **Mi agenda**.
+
+## Despliegue
+
+- **API y PostgreSQL:** Render. FastAPI usa `DATABASE_URL` y `JWT_SECRET` como variables de entorno del servicio.
+- **Interfaz:** Vercel. `vercel.json` reenvía las solicitudes de `/api` al servicio de FastAPI.
+
+## Autor
+
+Roger Caceres
