@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+psycopg[binary]
+tzdata
+pwdlib[argon2]
+email-validator
+PyJWT
