@@ -10,9 +10,7 @@ type TurnoAgenda = {
   cliente: string | null
 }
 
-type ResultadoAgenda =
-  | { turnos: TurnoAgenda[] }
-  | { error: string }
+type ResultadoAgenda = { turnos: TurnoAgenda[] } | { error: string }
 
 function mensajeError(error: unknown) {
   return error instanceof Error ? error.message : 'Ocurrió un error.'
@@ -51,16 +49,17 @@ function TurnosDelDia({
   if (resultado.turnos.length === 0) return <p>No hay reservas para esta fecha.</p>
 
   return (
-    <ul>
+    <ul className="agenda-grilla" aria-label="Reservas del día">
       {resultado.turnos.map((turno) => (
-        <li key={turno.id}>
-          {new Date(turno.inicio).toLocaleTimeString('es-AR', {
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: 'America/Argentina/Buenos_Aires',
-          })}
-          {' · '}
-          {turno.cliente ?? 'Cliente sin identificar'}
+        <li key={turno.id} className="agenda-turno">
+          <time dateTime={turno.inicio}>
+            {new Date(turno.inicio).toLocaleTimeString('es-AR', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'America/Argentina/Buenos_Aires',
+            })}
+          </time>
+          <strong>{turno.cliente ?? 'Cliente sin identificar'}</strong>
         </li>
       ))}
     </ul>
@@ -106,31 +105,52 @@ export default function AgendaBarbero({
 
   return (
     <main>
-      <button type="button" onClick={volver}>
-        Volver a reservas
-      </button>
-      <h1>Mi agenda</h1>
+      <header className="barra-app">
+        <h1>{token ? 'Mi agenda' : 'Acceso barberos'}</h1>
+        <nav className="barra-acciones" aria-label="Accesos de la agenda">
+          <button type="button" onClick={volver}>Volver a reservas</button>
+
+          {token && (
+            <button
+              type="button"
+              onClick={() => {
+                setToken('')
+                setFecha('')
+              }}
+            >
+              Cerrar sesión
+            </button>
+          )}
+        </nav>
+      </header>
 
       {token ? (
         <>
-          <button type="button" onClick={() => setToken('')}>
-            Cerrar sesión de barbero
-          </button>
+          <section className="panel">
+            <h2>Reservas del día</h2>
+            <label>
+              Fecha de la agenda
+              <input
+                type="date"
+                value={fecha}
+                onChange={(evento) => setFecha(evento.target.value)}
+              />
+            </label>
 
-          <label>
-            Fecha
-            <input
-              type="date"
-              value={fecha}
-              onChange={(evento) => setFecha(evento.target.value)}
-            />
-          </label>
+            {fecha ? (
+              <TurnosDelDia key={fecha} api={api} fecha={fecha} token={token} />
+            ) : (
+              <p>Elegí una fecha para ver las reservas y editar sus horarios.</p>
+            )}
+          </section>
 
-          {fecha && <TurnosDelDia key={fecha} api={api} fecha={fecha} token={token} />}
           {fecha && <EditorHorarios key={fecha} api={api} token={token} fecha={fecha} />}
         </>
       ) : (
-        <form onSubmit={iniciarSesion}>
+        <form className="panel" onSubmit={iniciarSesion}>
+          <h2>Ingresá a tu agenda</h2>
+          <p>Usá el correo y la contraseña que te asignó la barbería.</p>
+
           <label>
             Correo del barbero
             <input name="email" type="email" autoComplete="username" required />
@@ -148,8 +168,9 @@ export default function AgendaBarbero({
           </label>
 
           <button type="submit" disabled={ingresando}>
-            Ingresar
+            {ingresando ? 'Ingresando…' : 'Ingresar'}
           </button>
+
           {error && <p role="alert">{error}</p>}
         </form>
       )}

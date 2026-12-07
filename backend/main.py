@@ -41,6 +41,10 @@ def generar_horarios(conexion, barbero_id: int, fecha: date) -> list[str]:
     return horarios
 
 def conectar_db():
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return psycopg.connect(database_url)
+
     return psycopg.connect(
         host=os.getenv("PGHOST", "localhost"),
         port=os.getenv("PGPORT", "5432"),
@@ -105,7 +109,7 @@ hash_claves = PasswordHash.recommended()
 class RegistroCliente(BaseModel):
     nombre: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    clave: str = Field(min_length=12, max_length=128)
+    clave: str = Field(min_length=8, max_length=15)
 
 
 @app.post("/clientes", status_code=201)
@@ -147,24 +151,25 @@ class DatosLogin(BaseModel):
 def iniciar_sesion(datos: DatosLogin):
     with conectar_db() as conexion:
         cliente = conexion.execute(
-            "SELECT id, clave_hash FROM clientes WHERE email = %s",
+            "SELECT id, nombre, clave_hash FROM clientes WHERE email = %s",
             (datos.email.lower(),),
         ).fetchone()
 
-    clave_hash = cliente[1] if cliente else hash_clave_ficticia
+    clave_hash = cliente[2] if cliente else hash_clave_ficticia
     clave_valida = hash_claves.verify(datos.clave, clave_hash)
 
     if cliente is None or not clave_valida:
         raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos")
 
+    cliente_id, nombre, _ = cliente
     vencimiento = datetime.now(timezone.utc) + timedelta(minutes=60)
     token = jwt.encode(
-        {"sub": str(cliente[0]), "exp": vencimiento},
+        {"sub": str(cliente_id), "exp": vencimiento},
         os.environ["JWT_SECRET"],
         algorithm="HS256",
     )
 
-    return {"access_token": token, "token_type": "bearer"}
+    return {"access_token": token, "token_type": "bearer", "nombre": nombre}
 
 autenticacion = HTTPBearer(auto_error=False)
 
