@@ -18,11 +18,11 @@ def generar_horarios(conexion, barbero_id: int, fecha: date) -> list[str]:
     franjas = conexion.execute(
         """
         SELECT desde, hasta
-        FROM horarios_atencion
-        WHERE barbero_id = %s AND dia = %s
+        FROM horarios_por_fecha
+        WHERE barbero_id = %s AND fecha = %s
         ORDER BY desde
         """,
-        (barbero_id, fecha.weekday()),
+        (barbero_id, fecha),
     ).fetchall()
 
     ahora = datetime.now(ZONA_BARBERIA)
@@ -386,33 +386,36 @@ class HorarioDelDia(BaseModel):
     franjas: list[FranjaAtencion] = Field(max_length=48)
 
 
-@app.get("/barberos/mis-horarios")
-def listar_mis_horarios(barbero_id: int = Depends(obtener_barbero_id)):
+@app.get("/barberos/mis-horarios/{fecha}")
+def listar_mis_horarios(
+    fecha: date,
+    barbero_id: int = Depends(obtener_barbero_id),
+):
     with conectar_db() as conexion:
         filas = conexion.execute(
             """
-            SELECT dia, desde, hasta
-            FROM horarios_atencion
-            WHERE barbero_id = %s
-            ORDER BY dia, desde
+            SELECT desde, hasta
+            FROM horarios_por_fecha
+            WHERE barbero_id = %s AND fecha = %s
+            ORDER BY desde
             """,
-            (barbero_id,),
+            (barbero_id, fecha),
         ).fetchall()
 
-    return [
-        {"dia": dia, "desde": desde, "hasta": hasta}
-        for dia, desde, hasta in filas
-    ]
+    return {"fecha": fecha, "franjas": [
+        {"desde": desde, "hasta": hasta}
+        for desde, hasta in filas
+    ]}
 
 
-@app.put("/barberos/mis-horarios/{dia}")
-def guardar_horario_del_dia(
-    dia: int,
+@app.put("/barberos/mis-horarios/{fecha}")
+def guardar_horario_de_fecha(
+    fecha: date,
     datos: HorarioDelDia,
     barbero_id: int = Depends(obtener_barbero_id),
 ):
-    if not 0 <= dia <= 6:
-        raise HTTPException(status_code=422, detail="Elegí un día del 0 al 6")
+    if fecha < datetime.now(ZONA_BARBERIA).date():
+        raise HTTPException(status_code=422, detail="Elegí hoy o una fecha futura")
 
     for franja in datos.franjas:
         for hora in (franja.desde, franja.hasta):
@@ -428,12 +431,18 @@ def guardar_horario_del_dia(
                 )
 
         if franja.desde >= franja.hasta:
-            raise HTTPException(status_code=422, detail="La franja debe terminar después de empezar")
+            raise HTTPException(
+                status_code=422,
+                detail="La franja debe terminar después de empezar",
+            )
 
     franjas = sorted(datos.franjas, key=lambda franja: franja.desde)
     for anterior, siguiente in zip(franjas, franjas[1:]):
         if siguiente.desde < anterior.hasta:
-            raise HTTPException(status_code=422, detail="Las franjas no pueden superponerse")
+            raise HTTPException(
+                status_code=422,
+                detail="Las franjas no pueden superponerse",
+            )
 
     with conectar_db() as conexion:
         conexion.execute(
@@ -441,17 +450,17 @@ def guardar_horario_del_dia(
             (barbero_id,),
         )
         conexion.execute(
-            "DELETE FROM horarios_atencion WHERE barbero_id = %s AND dia = %s",
-            (barbero_id, dia),
+            "DELETE FROM horarios_por_fecha WHERE barbero_id = %s AND fecha = %s",
+            (barbero_id, fecha),
         )
 
         for franja in franjas:
             conexion.execute(
                 """
-                INSERT INTO horarios_atencion (barbero_id, dia, desde, hasta)
+                INSERT INTO horarios_por_fecha (barbero_id, fecha, desde, hasta)
                 VALUES (%s, %s, %s, %s)
                 """,
-                (barbero_id, dia, franja.desde, franja.hasta),
+                (barbero_id, fecha, franja.desde, franja.hasta),
             )
 
-    return {"dia": dia, "franjas": franjas}
+    return {"fecha": fecha, "franjas": franjas}

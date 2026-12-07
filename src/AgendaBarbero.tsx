@@ -127,7 +127,7 @@ export default function AgendaBarbero({
           </label>
 
           {fecha && <TurnosDelDia key={fecha} api={api} fecha={fecha} token={token} />}
-          <EditorHorarios api={api} token={token} />
+          {fecha && <EditorHorarios key={fecha} api={api} token={token} fecha={fecha} />}
         </>
       ) : (
         <form onSubmit={iniciarSesion}>
