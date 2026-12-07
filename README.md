@@ -2,6 +2,12 @@
 
 Aplicación web para reservar turnos en una barbería ficticia. Los clientes pueden elegir un barbero, consultar sus horarios en un calendario y reservar o cancelar un turno. Los barberos pueden configurar su disponibilidad para fechas concretas y consultar su propia agenda.
 
+**[Ver demo de Barbería Distrito](https://turnos-barberia-theta.vercel.app/)**
+
+Para probar una reserva, elegí un barbero y una fecha con disponibilidad.
+Desde **Mi cuenta** podés registrarte como cliente. Una vez que confirmes
+el turno, podés verlo y cancelarlo en **Mis turnos**.
+
 ## Funcionalidades
 
 - Registro e inicio de sesión de clientes.
@@ -72,7 +78,11 @@ La base se inicializa con estos tres perfiles:
 | `2` | Mati |
 | `3` | Leo |
 
-Los visitantes pueden registrarse como clientes desde **Mi cuenta**. El acceso de barberos requiere una cuenta asignada a uno de los perfiles de la tabla.
+Los visitantes pueden registrarse como clientes desde **Mi cuenta**.
+Las cuentas de barbero las asigna el administrador con el script
+`backend/crear_cuenta_barbero.py`. Cada barbero ingresa desde
+**Acceso barberos** con el correo y la contraseña que le asignaron.
+El acceso de barberos requiere una cuenta asignada a uno de los perfiles de la tabla.
 
 Para crearla, frená Uvicorn con `Ctrl + C` y ejecutá, desde `backend` y en la misma terminal donde configuraste PostgreSQL:
 
