@@ -149,6 +149,10 @@ export default function AgendaBarbero({
       ) : (
         <form className="panel" onSubmit={iniciarSesion}>
           <h2>Ingresá a tu agenda</h2>
+          <p>
+            Este acceso es para Nico, Mati y Leo. Si querés reservar un turno,
+            volvé a Reservas y creá una cuenta de cliente desde «Mi cuenta».
+          </p>
           <p>Usá el correo y la contraseña que te asignó la barbería.</p>
 
           <label>
