@@ -367,6 +367,7 @@ export default function App() {
 
       <section>
         <h2>Reservar turno</h2>
+        <p>Elegí un barbero y una fecha para consultar los turnos libres de ese día.</p>
 
         <label>
           Barbero

@@ -14,13 +14,31 @@ app = FastAPI(title="Turnos de barbería")
 
 ZONA_BARBERIA = ZoneInfo("America/Argentina/Buenos_Aires")
 
-# weekday() devuelve 4 para viernes y 5 para sábado.
-TURNOS_DE_PRUEBA = {
-    1: {4: ["15:00", "16:00", "16:30"], 5: ["10:00", "10:30"]},
-    2: {4: ["15:30", "16:00"], 5: []},
-    3: {4: ["16:30", "17:00", "17:30"], 5: ["11:00", "11:30"]},
-}
+def generar_horarios(conexion, barbero_id: int, fecha: date) -> list[str]:
+    franjas = conexion.execute(
+        """
+        SELECT desde, hasta
+        FROM horarios_atencion
+        WHERE barbero_id = %s AND dia = %s
+        ORDER BY desde
+        """,
+        (barbero_id, fecha.weekday()),
+    ).fetchall()
 
+    ahora = datetime.now(ZONA_BARBERIA)
+    duracion = timedelta(minutes=30)
+    horarios = []
+
+    for desde, hasta in franjas:
+        inicio = datetime.combine(fecha, desde, tzinfo=ZONA_BARBERIA)
+        fin = datetime.combine(fecha, hasta, tzinfo=ZONA_BARBERIA)
+
+        while inicio + duracion <= fin:
+            if inicio > ahora:
+                horarios.append(inicio.strftime("%H:%M"))
+            inicio += duracion
+
+    return horarios
 
 def conectar_db():
     return psycopg.connect(
@@ -68,11 +86,12 @@ def consultar_disponibilidad(barbero_id: int, fecha: date):
             (barbero_id, inicio_del_dia, fin_del_dia),
         ).fetchall()
 
+        horarios_base = generar_horarios(conexion, barbero_id, fecha)
+
     horas_ocupadas = {
         inicio.astimezone(ZONA_BARBERIA).strftime("%H:%M")
         for (inicio,) in reservas
     }
-    horarios_base = TURNOS_DE_PRUEBA.get(barbero_id, {}).get(fecha.weekday(), [])
 
     return {
         "barbero_id": barbero_id,
@@ -185,21 +204,23 @@ def confirmar_reserva(
     datos: NuevaReserva,
     cliente_id: int = Depends(obtener_cliente_id),
 ):
-    horarios = TURNOS_DE_PRUEBA.get(datos.barbero_id, {}).get(
-        datos.fecha.weekday(), []
-    )
-    if datos.hora not in horarios:
-        raise HTTPException(status_code=422, detail="Ese horario no se ofrece")
-
-    inicio = datetime.combine(
-        datos.fecha,
-        time.fromisoformat(datos.hora),
-        tzinfo=ZONA_BARBERIA,
-    )
-    if inicio <= datetime.now(ZONA_BARBERIA):
-        raise HTTPException(status_code=422, detail="Elegí un turno futuro")
-
     with conectar_db() as conexion:
+        barbero = conexion.execute(
+            "SELECT id FROM barberos WHERE id = %s FOR SHARE",
+            (datos.barbero_id,),
+        ).fetchone()
+
+        if barbero is None:
+            raise HTTPException(status_code=404, detail="Barbero no encontrado")
+
+        horarios = generar_horarios(conexion, datos.barbero_id, datos.fecha)
+        if datos.hora not in horarios:
+            raise HTTPException(status_code=422, detail="Ese horario no está habilitado")
+
+        inicio = datetime.combine(
+            datos.fecha, time.fromisoformat(datos.hora), tzinfo=ZONA_BARBERIA
+        )
+
         reserva = conexion.execute(
             """
             INSERT INTO reservas (cliente_id, barbero_id, inicio)
@@ -355,3 +376,82 @@ def consultar_mi_agenda(
         }
         for turno_id, inicio, nombre in turnos
     ]
+
+class FranjaAtencion(BaseModel):
+    desde: time
+    hasta: time
+
+
+class HorarioDelDia(BaseModel):
+    franjas: list[FranjaAtencion] = Field(max_length=48)
+
+
+@app.get("/barberos/mis-horarios")
+def listar_mis_horarios(barbero_id: int = Depends(obtener_barbero_id)):
+    with conectar_db() as conexion:
+        filas = conexion.execute(
+            """
+            SELECT dia, desde, hasta
+            FROM horarios_atencion
+            WHERE barbero_id = %s
+            ORDER BY dia, desde
+            """,
+            (barbero_id,),
+        ).fetchall()
+
+    return [
+        {"dia": dia, "desde": desde, "hasta": hasta}
+        for dia, desde, hasta in filas
+    ]
+
+
+@app.put("/barberos/mis-horarios/{dia}")
+def guardar_horario_del_dia(
+    dia: int,
+    datos: HorarioDelDia,
+    barbero_id: int = Depends(obtener_barbero_id),
+):
+    if not 0 <= dia <= 6:
+        raise HTTPException(status_code=422, detail="Elegí un día del 0 al 6")
+
+    for franja in datos.franjas:
+        for hora in (franja.desde, franja.hasta):
+            if (
+                hora.tzinfo is not None
+                or hora.minute not in (0, 30)
+                or hora.second
+                or hora.microsecond
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Usá horas locales en punto o y media",
+                )
+
+        if franja.desde >= franja.hasta:
+            raise HTTPException(status_code=422, detail="La franja debe terminar después de empezar")
+
+    franjas = sorted(datos.franjas, key=lambda franja: franja.desde)
+    for anterior, siguiente in zip(franjas, franjas[1:]):
+        if siguiente.desde < anterior.hasta:
+            raise HTTPException(status_code=422, detail="Las franjas no pueden superponerse")
+
+    with conectar_db() as conexion:
+        conexion.execute(
+            "SELECT id FROM barberos WHERE id = %s FOR UPDATE",
+            (barbero_id,),
+        )
+        conexion.execute(
+            "DELETE FROM horarios_atencion WHERE barbero_id = %s AND dia = %s",
+            (barbero_id, dia),
+        )
+
+        for franja in franjas:
+            conexion.execute(
+                """
+                INSERT INTO horarios_atencion (barbero_id, dia, desde, hasta)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (barbero_id, dia, franja.desde, franja.hasta),
+            )
+
+    return {"dia": dia, "franjas": franjas}

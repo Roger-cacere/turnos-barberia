@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import EditorHorarios from './EditorHorarios'
 
 type ConsultarApi = <T>(ruta: string, opciones?: RequestInit) => Promise<T>
 
@@ -126,6 +127,7 @@ export default function AgendaBarbero({
           </label>
 
           {fecha && <TurnosDelDia key={fecha} api={api} fecha={fecha} token={token} />}
+          <EditorHorarios api={api} token={token} />
         </>
       ) : (
         <form onSubmit={iniciarSesion}>
