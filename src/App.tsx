@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import AgendaBarbero from './AgendaBarbero'
 
 type Barbero = {
   id: number
@@ -176,6 +177,7 @@ export default function App() {
   const [barberoId, setBarberoId] = useState('')
   const [fecha, setFecha] = useState('')
   const [token, setToken] = useState('')
+  const [mostrarAgenda, setMostrarAgenda] = useState(false)
   const [registrando, setRegistrando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [actualizacion, setActualizacion] = useState(0)
@@ -282,9 +284,16 @@ export default function App() {
     }, true)
   }
 
+  if (mostrarAgenda) {
+    return <AgendaBarbero api={api} volver={() => setMostrarAgenda(false)} /> }
+
   return (
     <main>
       <h1>Turnos de barbería</h1>
+
+      <button type="button" disabled={ocupado} onClick={() => setMostrarAgenda(true)}>
+        Acceso barberos
+      </button>
 
       {token ? (
         <button
